@@ -484,8 +484,6 @@ async function walkLesson(page: Page): Promise<void> {
   }
 
   for (let step = 0; step < 80; step += 1) {
-    const counter = (await page.locator("header span").first().textContent().catch(() => ""))?.trim();
-    console.log(`    lesson step ${counter}`);
     if (await choices.isVisible().catch(() => false)) {
       const options = choices.getByRole("button");
       const count = await options.count();
@@ -539,6 +537,12 @@ async function walkLesson(page: Page): Promise<void> {
       practice = true;
     }
 
+    // The last pick can finish the lesson by itself, so the done screen is
+    // recognised by its heading as well as reached by its button.
+    if (await page.getByRole("heading", { name: "Fertig." }).isVisible().catch(() => false)) {
+      await shot(page, "lesson-done", "Lesson — finished", "What finishing hands to the scheduler, said without a score.");
+      return;
+    }
     if (await finish.isVisible().catch(() => false)) {
       await finish.click();
       await page.waitForTimeout(1500);
