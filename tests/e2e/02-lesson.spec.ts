@@ -45,7 +45,8 @@ test("she works through a lesson and its items land in her deck", async ({ page 
         await options.nth(index).click();
         if (await choices.locator('[data-choice="right"]').count()) break;
       }
-      await expect(choices).toBeHidden({ timeout: 5_000 });
+      // The next step may be another pick, so wait for this one's tick to go.
+      await expect(choices.locator('[data-choice="right"]')).toHaveCount(0, { timeout: 5_000 });
       continue;
     }
 
