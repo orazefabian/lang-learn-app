@@ -39,8 +39,12 @@ export async function logout(page: Page) {
 export async function answerOneCard(page: Page): Promise<void> {
   const check = page.getByRole("button", { name: "Prüfen", exact: true });
   const show = page.getByRole("button", { name: "Zeigen", exact: true });
+  // Cards she is still learning are a pick rather than a typed answer.
+  const choices = page.getByRole("group", { name: "Antwortmöglichkeiten" });
 
-  if (await check.isVisible().catch(() => false)) {
+  if (await choices.isVisible().catch(() => false)) {
+    await choices.getByRole("button").first().click();
+  } else if (await check.isVisible().catch(() => false)) {
     await page.getByRole("textbox").first().fill("etwas");
     await check.click();
   } else if (await show.isVisible().catch(() => false)) {

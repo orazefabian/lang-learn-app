@@ -175,7 +175,12 @@
     "diacritics": "Sonderzeichen einfügen",
     "suggestedHint": "Vorschlag markiert — ein Tipp genügt.",
     "translate": "Auf Deutsch",
-    "suggestedShort": "Vorschlag"
+    "suggestedShort": "Vorschlag",
+    "choice": {
+      "slovene": "Wie sagt man das auf Slowenisch?",
+      "german": "Was heißt das?",
+      "options": "Antwortmöglichkeiten"
+    }
   },
   "lessons": {
     "title": "Lektionen",
@@ -200,11 +205,6 @@
     "newItems": "Das ist neu",
     "grammarNote": "Kurz zur Grammatik",
     "back": "Zurück",
-    "practice": "Kurz ausprobieren",
-    "practiceHint": "Nur zum Ausprobieren — das zählt noch nicht.",
-    "checkPractice": "Prüfen",
-    "practiceCorrect": "Genau.",
-    "practiceWrong": "Noch nicht — so heißt es:",
     "finish": "Lektion abschließen",
     "finished": {
       "title": "Fertig.",
@@ -219,7 +219,18 @@
     "doneUnits": "{count, plural, =1 {1 Einheit fertig} other {# Einheiten fertig}}",
     "lessonCount": "{count, plural, =1 {1 Lektion} other {# Lektionen}}",
     "inProgressMeta": "Angefangen · {minutes} Min",
-    "leave": "Lektion verlassen"
+    "leave": "Lektion verlassen",
+    "choice": {
+      "chooseLabel": "Erkennst du es?",
+      "missingLabel": "Welches Wort fehlt?",
+      "chooseQuestion": "Wie sagt man",
+      "notCounted": "Nur zum Üben — das zählt noch nicht.",
+      "options": "Antwortmöglichkeiten",
+      "means": "heißt „{german}“",
+      "right": "Genau.",
+      "tryAnother": "Das ist ein anderes — probier noch eins.",
+      "skip": "Überspringen"
+    }
   },
   "progress": {
     "title": "Was ich sagen kann",

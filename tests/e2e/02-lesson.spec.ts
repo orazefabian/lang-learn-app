@@ -33,10 +33,20 @@ test("she works through a lesson and its items land in her deck", async ({ page 
       continue;
     }
 
-    const check = page.getByRole("button", { name: "Prüfen", exact: true });
-    if (await check.isVisible().catch(() => false)) {
-      await page.getByRole("textbox").first().fill("etwas");
-      await check.click();
+    // Nothing in a lesson asks her to type (issue 51): practice is a pick.
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+
+    const choices = page.getByRole("group", { name: "Antwortmöglichkeiten" });
+    if (await choices.isVisible().catch(() => false)) {
+      // Tap through the options until the right one ticks; a wrong one stays
+      // on screen marked, and the right one moves the lesson on by itself.
+      const options = choices.getByRole("button");
+      for (let index = 0; index < (await options.count()); index += 1) {
+        await options.nth(index).click();
+        if (await choices.locator('[data-choice="right"]').count()) break;
+      }
+      // The next step may be another pick, so wait for this one's tick to go.
+      await expect(choices.locator('[data-choice="right"]')).toHaveCount(0, { timeout: 5_000 });
       continue;
     }
 

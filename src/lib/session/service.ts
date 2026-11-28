@@ -9,6 +9,13 @@ import {
   studySessions,
   userSettings,
 } from "@/db/schema";
+import { buildChoices, offersChoices } from "@/lib/answers/choices";
+import {
+  clozeDistractorTiers,
+  itemDistractorTiers,
+  ownClozeAnswers,
+  ownPhraseTexts,
+} from "@/lib/answers/distractors";
 import { getAudioForItem, type PlayableAudio } from "@/lib/audio/resolve";
 import { getAnswersForItem, type ItemAnswer } from "@/lib/questions/service";
 import { availableExerciseTypes, type ExerciseType } from "@/lib/srs/cards";
@@ -342,6 +349,11 @@ export type CardPrompt = {
   regionLabel: string | null;
   /** For cloze: the sentence with the blank marked as ___. */
   clozeSentence: string | null;
+  /**
+   * Options to pick from instead of typing, answer included — set while the
+   * card is still being learned (`offersChoices`), null once she types it.
+   */
+  choices: string[] | null;
   isNew: boolean;
 };
 
@@ -352,6 +364,9 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
 
   const exerciseType = card.exerciseType as ExerciseType;
   const isNew = card.state === "new";
+  const asChoice = offersChoices(exerciseType, card.state);
+  /** Production is answered in Slovene; recognition and listening in German. */
+  const side = exerciseType === "production" ? "slovene" : "german";
   const audio = await getAudioForItem(db, {
     phraseId: card.phraseId,
     lexemeId: card.lexemeId,
@@ -376,6 +391,18 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
         ? phrase.slovene
         : phrase.german;
 
+    const choices = asChoice
+      ? buildChoices({
+          answer,
+          tiers: await itemDistractorTiers(
+            db,
+            { userId: card.userId, phraseId: phrase.id, lessonId: card.introducedByLessonId },
+            side,
+          ),
+          seed: cardId,
+        })
+      : null;
+
     return {
       cardId,
       exerciseType,
@@ -391,6 +418,7 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
       register: phrase.register,
       regionLabel: phrase.regionLabel,
       clozeSentence: null,
+      choices,
       isNew,
     };
   }
@@ -410,16 +438,30 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
         ? lexeme.slovene
         : german;
 
+    // Any of the glosses counts, not just the joined string.
+    const acceptableAnswers =
+      exerciseType === "production" || exerciseType === "dictation"
+        ? [lexeme.slovene]
+        : [german, ...lexeme.german];
+    const choices = asChoice
+      ? buildChoices({
+          answer,
+          acceptable: acceptableAnswers,
+          tiers: await itemDistractorTiers(
+            db,
+            { userId: card.userId, lexemeId: lexeme.id, lessonId: card.introducedByLessonId },
+            side,
+          ),
+          seed: cardId,
+        })
+      : null;
+
     return {
       cardId,
       exerciseType,
       prompt,
       answer,
-      // Any of the glosses counts, not just the joined string.
-      acceptableAnswers:
-        exerciseType === "production" || exerciseType === "dictation"
-          ? [lexeme.slovene]
-          : [german, ...lexeme.german],
+      acceptableAnswers,
       audio,
       answers,
       slovene: lexeme.slovene,
@@ -429,6 +471,7 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
       register: lexeme.register,
       regionLabel: lexeme.regionLabel,
       clozeSentence: null,
+      choices,
       isNew,
     };
   }
@@ -448,6 +491,19 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
       .map((token, index) => (index === cloze.position ? "___" : token))
       .join(" ");
 
+    const choices = asChoice
+      ? buildChoices({
+          answer: cloze.answer,
+          tiers: await clozeDistractorTiers(
+            db,
+            cloze,
+            await ownPhraseTexts(db, card.userId, [phrase.id]),
+            await ownClozeAnswers(db, card.userId, cloze.id),
+          ),
+          seed: cardId,
+        })
+      : null;
+
     return {
       cardId,
       exerciseType,
@@ -463,6 +519,7 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
       register: phrase.register,
       regionLabel: phrase.regionLabel,
       clozeSentence: blanked,
+      choices,
       isNew,
     };
   }

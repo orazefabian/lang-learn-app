@@ -26,7 +26,10 @@ test.describe("speaking", () => {
 
       const check = page.getByRole("button", { name: "Prüfen", exact: true });
       const show = page.getByRole("button", { name: "Zeigen", exact: true });
-      if (await check.isVisible().catch(() => false)) {
+      const choices = page.getByRole("group", { name: "Antwortmöglichkeiten" });
+      if (await choices.isVisible().catch(() => false)) {
+        await choices.getByRole("button").first().click();
+      } else if (await check.isVisible().catch(() => false)) {
         await page.getByRole("textbox").first().fill("etwas");
         await check.click();
       } else if (await show.isVisible().catch(() => false)) {

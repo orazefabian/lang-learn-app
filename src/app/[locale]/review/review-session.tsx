@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { AudioPlayer } from "@/components/audio-player";
 import { useOffline } from "@/components/offline-provider";
-import { compareAgainstAny } from "@/lib/answers/compare";
+import { gradeChoice } from "@/lib/answers/choices";
+import { compareAgainstAny, suggestRating } from "@/lib/answers/compare";
 import {
   loadBundle,
   loadCursor,
@@ -94,7 +95,7 @@ export function ReviewSession({
 
   useEffect(() => {
     shownAt.current = Date.now();
-    if (card && TYPED_EXERCISES.has(card.exerciseType)) inputRef.current?.focus();
+    if (card && !card.choices && TYPED_EXERCISES.has(card.exerciseType)) inputRef.current?.focus();
   }, [card]);
 
   /*
@@ -222,15 +223,7 @@ export function ReviewSession({
        * counted right when she is on a train.
        */
       const comparison = compareAgainstAny(typed, card.acceptableAnswers);
-      setResult({
-        ...comparison,
-        suggestedRating:
-          comparison.verdict === "correct"
-            ? "good"
-            : comparison.verdict === "almost"
-              ? "hard"
-              : "again",
-      });
+      setResult({ ...comparison, suggestedRating: suggestRating(comparison.verdict) });
       setRevealed(true);
       return;
     }
@@ -241,10 +234,39 @@ export function ReviewSession({
     });
   }, [card, online, pending, typed]);
 
-  // Keyboard shortcuts for desktop: 1–4 rate, space reveals.
+  /** A pick is graded exactly — the options are on screen, there is no typo to forgive. */
+  const choose = useCallback(
+    (option: string) => {
+      if (!card || pending || revealed) return;
+      setTyped(option);
+
+      if (!online && offlineCards.current) {
+        const comparison = gradeChoice(option, card.acceptableAnswers);
+        setResult({ ...comparison, suggestedRating: suggestRating(comparison.verdict) });
+        setRevealed(true);
+        return;
+      }
+
+      startTransition(async () => {
+        setResult(await checkAnswer({ cardId: card.cardId, answer: option, mode: "choice" }));
+        setRevealed(true);
+      });
+    },
+    [card, online, pending, revealed],
+  );
+
+  // Keyboard shortcuts for desktop: 1–4 pick or rate, space reveals.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.target instanceof HTMLInputElement && event.key !== "Enter") return;
+      if (!revealed && card?.choices?.length && card.exerciseType !== "speaking") {
+        const option = card.choices[Number.parseInt(event.key, 10) - 1];
+        if (option) {
+          event.preventDefault();
+          choose(option);
+        }
+        return;
+      }
       if (!revealed && event.key === " ") {
         event.preventDefault();
         setRevealed(true);
@@ -260,7 +282,7 @@ export function ReviewSession({
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [rate, revealed]);
+  }, [card, choose, rate, revealed]);
 
   if ((finished || !card) && answered === 0) {
     // Arrived with nothing due. Not an achievement screen — just a kind exit.
@@ -317,7 +339,9 @@ export function ReviewSession({
     );
   }
 
-  const isTyped = TYPED_EXERCISES.has(card.exerciseType);
+  /** Still being learned: she picks rather than types (see `offersChoices`). */
+  const choices = card.exerciseType !== "speaking" && card.choices?.length ? card.choices : null;
+  const isTyped = !choices && TYPED_EXERCISES.has(card.exerciseType);
   const isAudioFirst = AUDIO_FIRST_EXERCISES.has(card.exerciseType);
   const isSpeaking = card.exerciseType === "speaking";
   const answersInSlovene = SLOVENE_ANSWER_EXERCISES.has(card.exerciseType);
@@ -394,9 +418,13 @@ export function ReviewSession({
                 ? t("cloze")
                 : isAudioFirst
                   ? t("listenPrompt")
-                  : answersInSlovene
-                    ? t("typeSlovene")
-                    : t("translate")}
+                  : choices
+                    ? answersInSlovene
+                      ? t("choice.slovene")
+                      : t("choice.german")
+                    : answersInSlovene
+                      ? t("typeSlovene")
+                      : t("translate")}
             </PromptLabel>
 
             {isAudioFirst ? (
@@ -516,7 +544,46 @@ export function ReviewSession({
 
       <footer className="flex flex-col gap-2.5">
         {!revealed ? (
-          isSpeaking ? null : isTyped ? (
+          isSpeaking ? null : choices ? (
+            <>
+              <div
+                role="group"
+                aria-label={t("choice.options")}
+                className={cn(
+                  "grid gap-2.5",
+                  // Single words sit two by two; phrases need the full width.
+                  choices.every((option) => option.length <= 14) ? "grid-cols-2" : "grid-cols-1",
+                )}
+              >
+                {choices.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    lang={answersInSlovene ? "sl" : undefined}
+                    onClick={() => choose(option)}
+                    disabled={pending}
+                    className={cn(
+                      "min-h-14 rounded-2xl border-2 border-border bg-card px-4 py-2.5 text-center text-lg font-semibold text-foreground transition-colors hover:bg-secondary disabled:opacity-60",
+                      answersInSlovene && "slovene text-xl",
+                    )}
+                  >
+                    {option}
+                  </button>
+                ))}
+              </div>
+              <Button
+                variant="ghost"
+                className="h-12 rounded-2xl font-bold"
+                onClick={() => {
+                  setGaveUp(true);
+                  setRevealed(true);
+                }}
+                disabled={pending}
+              >
+                {t("dontKnow")}
+              </Button>
+            </>
+          ) : isTyped ? (
             <>
               <label
                 htmlFor="answer"
