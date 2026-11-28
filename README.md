@@ -290,6 +290,19 @@ The backlog rules are the part worth reading:
 - A card answered correctly forty days late gains stability rather than
   resetting. Coming back after two weeks is rewarded, not punished.
 
+**Picking before typing.** Recognition, production, listening and cloze cards
+are asked as multiple choice while the card is new, learning or relearning,
+and typed once it is in the review state (`offersChoices` in
+`src/lib/answers/choices.ts`). The line is FSRS's own, not a stability number
+chosen here: with FSRS-6 a new card answered "Gut" reaches 2.3 days in
+learning, the next "Gut" graduates it, so the Satzbuch — which needs a week of
+stability on a production card in review — still needs at least one typed
+answer. (An "Leicht" on a brand-new card graduates it straight away, as it
+always has.) Wrong options come from her own deck, the same lesson first;
+blanks are offered against the other forms of the word from `word_forms`. The
+options are seeded by card id, so they do not reshuffle on resume or offline,
+and a pick is graded exactly — there is no typo budget for a button.
+
 Session state — the queue and the cursor — lives in the database, so closing
 the app mid-session loses nothing.
 
@@ -382,6 +395,12 @@ cursor live on the server. Typed answers get č / š / ž keys under the field �
 phone keyboards hide them — and a "Weiß nicht" that shows the answer and
 suggests "Nochmal". The four ratings sit in one row with the suggested one
 filled in, so most cards take one tap; she still always taps it herself.
+Cards she is still learning — new, or in FSRS's learning and relearning
+steps — ask her to pick instead of type, with the same four-option layout and
+a "Weiß nicht". From a card's first proper review on she types it, and a
+lapse brings the options back. Typing Slovene she met a minute ago was the
+hardest step in the app and came first; recognition now comes before recall,
+as it does in every way people actually learn words.
 Speaking cards put a large microphone under the thumb and offer "Kann gerade
 nicht sprechen" for the train, which shows the answer for her to rate instead.
 The session ends on a screen that says it is done and offers the next lesson.
@@ -390,7 +409,15 @@ The session ends on a screen that says it is done and offers the next lesson.
 unit holding her next lesson (one she has started, else the first not done) is
 open with that lesson highlighted, and every other unit opens in place.
 A lesson is a short guided sequence — the item, its audio, when you would
-say it, then one low-stakes try that is explicitly marked as not counting.
+say it — and then she picks it: the German is shown, and four Slovene phrases
+from the same lesson sit under her thumb. A right pick ticks, plays the phrase
+once more and moves on by itself; a wrong one stays on screen with its meaning
+underneath ("heißt „Guten Abend!“") and she tries again, so a miss still
+teaches a phrase. Where a phrase has a blank, a second pick asks for the
+missing word, offered against the other forms of the same word — *vidiva*
+beside *vidimo*, *vidim* and *vidita* — because that difference is what the
+blank is about. Nothing in a lesson asks her to type, and every pick is
+marked as not counting; she can skip any of them.
 Finishing is what hands the items to the scheduler. Lessons are ordered but
 never gated: opening one out of sequence shows a warning that says it is fine
 and offers a way back, not a locked door.
@@ -604,6 +631,16 @@ Her side gets one notification, and it only ever carries good news: an
 The teacher gets a count on the inbox and a badge on his tab.
 
 ## Known limitations
+
+- **Multiple-choice options are only as good as the deck.** In the first
+  lesson there are only greetings to offer, which is right; for a lone
+  teacher-captured word with nothing beside it in her deck, the options fall
+  back to frequent words she has not met, which makes the pick easier than it
+  should be. A blank whose word has no paradigm in `word_forms` is offered
+  against other words from her phrases rather than against other forms.
+- **A lesson left half-way before picks existed resumes a little earlier.**
+  The cursor is a step index and lessons now have more steps, so she lands a
+  few screens back, never further on.
 
 - **The scheduler is FSRS-6, not FSRS-5.** The brief asked for FSRS-5, but
   ts-fsrs 5.4.2 ships FSRS-6 as its default parameter set (21 weights instead of
