@@ -270,7 +270,10 @@ async function advanceTo(page: Page, want: "speaking" | "any", limit = 30): Prom
 
     const check = page.getByRole("button", { name: "Prüfen", exact: true });
     const show = page.getByRole("button", { name: "Zeigen", exact: true });
-    if (await check.isVisible().catch(() => false)) {
+    const choices = page.getByRole("group", { name: "Antwortmöglichkeiten" });
+    if (await choices.isVisible().catch(() => false)) {
+      await choices.getByRole("button").first().click();
+    } else if (await check.isVisible().catch(() => false)) {
       if (await page.getByRole("textbox").count()) {
         await page.getByRole("textbox").first().fill("etwas");
       }
@@ -358,11 +361,20 @@ await journey("Review", page, async () => {
    */
   const show = page.getByRole("button", { name: "Zeigen", exact: true });
   const check = page.getByRole("button", { name: "Prüfen", exact: true });
+  const choices = page.getByRole("group", { name: "Antwortmöglichkeiten" });
   const recordButton = page.getByRole("button", { name: /aufnehmen/i }).first();
   let answered = false;
   let passed = 0;
   for (let step = 0; step < 6 && !answered; step += 1) {
-    if (await check.isVisible().catch(() => false)) {
+    if (await choices.isVisible().catch(() => false)) {
+      await shot(page, "review-choice", "Review — choosing", "A young card asks her to pick, not to type: is the right answer reachable with one thumb?");
+      await choices.getByRole("button").first().click();
+      await page.waitForTimeout(600);
+      await shot(page, "review-answer", "Review — answer chosen", "How a picked answer is judged, and how a wrong pick is spoken about.", {
+        notes: passed ? [`reached after recording past ${passed} speaking card(s)`] : [],
+      });
+      answered = true;
+    } else if (await check.isVisible().catch(() => false)) {
       await page.getByRole("textbox").first().fill("dober dan");
       await check.click();
       await page.waitForTimeout(600);
@@ -449,6 +461,74 @@ await journey("Speaking", page, async () => {
   }
 });
 
+/**
+ * Steps through the opened lesson the way she would: past the intro, onto the
+ * first item, and on until the first practice step, photographing each kind
+ * of screen once. Practice is either a typed blank or a set of choices; for
+ * choices it taps a wrong one first, because how a wrong pick is spoken about
+ * is the part worth looking at.
+ */
+async function walkLesson(page: Page): Promise<void> {
+  const next = page.getByRole("button", { name: /^Weiter/ });
+  const finish = page.getByRole("button", { name: /abschließen/i });
+  const choices = page.getByRole("group", { name: "Antwortmöglichkeiten" });
+  let item = false;
+  let practice = false;
+
+  for (let step = 0; step < 40; step += 1) {
+    if (await choices.isVisible().catch(() => false)) {
+      const options = choices.getByRole("button");
+      const count = await options.count();
+      if (!practice) {
+        await shot(page, "lesson-practice", "Lesson — practice", "The first try after hearing a new phrase. Typing Slovene this early is what issue 51 is about.");
+        // Tap until one is marked wrong. The walk cannot know the answer, so
+        // it reads the screen's own marking rather than guessing.
+        for (let index = 0; index < count; index += 1) {
+          await options.nth(index).click();
+          await page.waitForTimeout(300);
+          if ((await choices.locator('[data-choice="wrong"]').count().catch(() => 0)) > 0) {
+            await shot(page, "lesson-practice-retry", "Lesson — a wrong pick", "A wrong choice must read as information, not as a mark against her.");
+            break;
+          }
+          if ((await choices.locator('[data-choice="right"]').count().catch(() => 0)) > 0) break;
+        }
+        practice = true;
+      }
+      // Pick until the step moves on; a correct choice advances by itself.
+      for (let index = 0; index < count; index += 1) {
+        if ((await choices.locator('[data-choice="right"]').count().catch(() => 0)) > 0) break;
+        if ((await options.nth(index).getAttribute("data-choice").catch(() => null)) === "wrong") continue;
+        await options.nth(index).click();
+        await page.waitForTimeout(300);
+      }
+      await page.waitForTimeout(1600);
+      continue;
+    }
+
+    if (!practice && (await page.getByRole("textbox").first().isVisible().catch(() => false))) {
+      await page.getByRole("textbox").first().fill("vidimo");
+      await page.getByRole("button", { name: /prüfen/i }).first().click().catch(() => undefined);
+      await page.waitForTimeout(500);
+      await shot(page, "lesson-practice", "Lesson — practice", "The first try after hearing a new phrase. Typing Slovene this early is what issue 51 is about.");
+      practice = true;
+    }
+
+    if (await finish.isVisible().catch(() => false)) {
+      await finish.click();
+      await page.waitForTimeout(1500);
+      await shot(page, "lesson-done", "Lesson — finished", "What finishing hands to the scheduler, said without a score.");
+      return;
+    }
+    if (!(await next.isVisible().catch(() => false))) return;
+    await next.click();
+    await page.waitForTimeout(400);
+    if (!item) {
+      await shot(page, "lesson-item", "Lesson — a new phrase", "See it and hear it first: the presentation every later exercise builds on.");
+      item = true;
+    }
+  }
+}
+
 await journey("Lessons", page, async () => {
   await page.goto(`${BASE_URL}/de/lessons`, { waitUntil: "domcontentloaded" });
   await page.waitForLoadState("networkidle").catch(() => undefined);
@@ -459,6 +539,7 @@ await journey("Lessons", page, async () => {
     await firstLesson.click();
     await page.waitForLoadState("networkidle").catch(() => undefined);
     await shot(page, "lesson-player", "Lesson", "The teaching surface itself, and whether resuming mid-lesson is obvious.");
+    await walkLesson(page);
   }
 });
 

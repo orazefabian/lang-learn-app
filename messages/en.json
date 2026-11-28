@@ -175,7 +175,12 @@
     "diacritics": "Insert special characters",
     "suggestedHint": "Suggestion highlighted — one tap is enough.",
     "translate": "In German",
-    "suggestedShort": "Suggested"
+    "suggestedShort": "Suggested",
+    "choice": {
+      "slovene": "How do you say this in Slovene?",
+      "german": "What does this mean?",
+      "options": "Answer options"
+    }
   },
   "lessons": {
     "title": "Lessons",
@@ -200,11 +205,6 @@
     "newItems": "This is new",
     "grammarNote": "A note on grammar",
     "back": "Back",
-    "practice": "Quick try",
-    "practiceHint": "Just trying it out — this does not count yet.",
-    "checkPractice": "Check",
-    "practiceCorrect": "That's it.",
-    "practiceWrong": "Not yet — it goes like this:",
     "finish": "Finish lesson",
     "finished": {
       "title": "Done.",
@@ -219,7 +219,18 @@
     "doneUnits": "{count, plural, =1 {1 unit done} other {# units done}}",
     "lessonCount": "{count, plural, =1 {1 lesson} other {# lessons}}",
     "inProgressMeta": "Started · {minutes} min",
-    "leave": "Leave lesson"
+    "leave": "Leave lesson",
+    "choice": {
+      "chooseLabel": "Can you spot it?",
+      "missingLabel": "Which word is missing?",
+      "chooseQuestion": "How do you say",
+      "notCounted": "Just practice — this doesn't count yet.",
+      "options": "Answer options",
+      "means": "means “{german}”",
+      "right": "Exactly.",
+      "tryAnother": "That's a different one — try another.",
+      "skip": "Skip"
+    }
   },
   "progress": {
     "title": "What I can say",

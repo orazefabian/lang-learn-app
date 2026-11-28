@@ -1,14 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
-import { ArrowLeft, ArrowRight, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { AudioPlayer } from "@/components/audio-player";
 import { SimpleMarkdown } from "@/components/simple-markdown";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Link, useRouter } from "@/i18n/navigation";
-import { compareAnswer } from "@/lib/answers/compare";
+import { gradeChoice } from "@/lib/answers/choices";
 import type { LessonView } from "@/lib/lessons/service";
 import { cn } from "@/lib/utils";
 import { beginLesson, finishLesson, saveLessonCursor } from "./actions";
@@ -16,15 +15,24 @@ import { beginLesson, finishLesson, saveLessonCursor } from "./actions";
 /**
  * The lesson: a short guided sequence, one thing on screen at a time.
  *
- * Presentation first — the item, its audio, when you would say it — then one
- * low-stakes try. Nothing here is graded. Finishing is what hands the items to
- * the scheduler; until then she can leave without consequence.
+ * Presentation first — the item, its audio, when you would say it — then she
+ * picks it out of four by its meaning, and where the phrase has a blank, picks
+ * the missing word. Nothing here asks her to type: recall comes later, in
+ * review, once she has recognised the thing a few times. Nothing here is
+ * graded either. Finishing is what hands the items to the scheduler; until
+ * then she can leave without consequence.
  */
 type Step =
   | { kind: "intro" }
   | { kind: "item"; index: number }
+  | { kind: "choose"; index: number }
   | { kind: "practice"; index: number }
   | { kind: "done" };
+
+type LessonItem = LessonView["items"][number];
+
+/** Long enough to see the tick and hear the start of the phrase; short enough not to wait. */
+const ADVANCE_AFTER_MS = 1100;
 
 export function LessonPlayer({
   lesson,
@@ -40,7 +48,8 @@ export function LessonPlayer({
     const list: Step[] = [{ kind: "intro" }];
     lesson.items.forEach((item, index) => {
       list.push({ kind: "item", index });
-      if (item.practice) list.push({ kind: "practice", index });
+      if (item.choices) list.push({ kind: "choose", index });
+      if (item.practice?.options.length) list.push({ kind: "practice", index });
     });
     list.push({ kind: "done" });
     return list;
@@ -52,6 +61,12 @@ export function LessonPlayer({
   const [pending, startTransition] = useTransition();
 
   const step = steps[position] as Step;
+
+  /** What each of the lesson's phrases means, for explaining a wrong pick. */
+  const meanings = useMemo(
+    () => new Map(lesson.items.map((item) => [item.slovene, item.german])),
+    [lesson.items],
+  );
 
   useEffect(() => {
     void beginLesson({ lessonId: lesson.id });
@@ -73,6 +88,12 @@ export function LessonPlayer({
       go(steps.length - 1);
     });
   }, [go, lesson.id, steps.length]);
+
+  /** Forward from the current step; from the last one, forward is finishing. */
+  const forward = useCallback(() => {
+    if (position === steps.length - 2) complete();
+    else go(position + 1);
+  }, [complete, go, position, steps.length]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -153,17 +174,14 @@ export function LessonPlayer({
           />
         ) : null}
 
-        {step.kind === "practice" ? (
-          <PracticeStep
-            key={step.index}
-            item={lesson.items[step.index] as LessonView["items"][number]}
-            labels={{
-              title: t("practice"),
-              hint: t("practiceHint"),
-              check: t("checkPractice"),
-              correct: t("practiceCorrect"),
-              wrong: t("practiceWrong"),
-            }}
+        {step.kind === "choose" || step.kind === "practice" ? (
+          <ChoiceQuestion
+            key={`${step.kind}-${step.index}`}
+            item={lesson.items[step.index] as LessonItem}
+            kind={step.kind}
+            meanings={meanings}
+            autoplayAudio={autoplayAudio}
+            onCorrect={forward}
           />
         ) : null}
 
@@ -200,7 +218,19 @@ export function LessonPlayer({
               <ArrowLeft />
             </Button>
 
-            {position === steps.length - 2 ? (
+            {step.kind === "choose" || step.kind === "practice" ? (
+              // Lessons never gate: she can move on without picking. Quiet,
+              // because picking is the thing worth doing here.
+              <Button
+                variant="ghost"
+                size="lg"
+                className="h-14 flex-1 rounded-2xl font-bold"
+                onClick={forward}
+                disabled={pending}
+              >
+                {t("choice.skip")}
+              </Button>
+            ) : position === steps.length - 2 ? (
               <Button
                 size="lg"
                 className="h-14 flex-1 rounded-2xl font-bold"
@@ -342,79 +372,140 @@ function ItemStep({
   );
 }
 
-function PracticeStep({
+/**
+ * "Which one is it?" and "which word is missing?", asked as a pick.
+ *
+ * A wrong pick is information, not a mark: the option stays on screen with
+ * its meaning underneath and she tries again. A right one ticks, plays the
+ * phrase once more, and moves on by itself — an extra "Weiter" after a
+ * correct tap is a tap that teaches nothing.
+ */
+function ChoiceQuestion({
   item,
-  labels,
+  kind,
+  meanings,
+  autoplayAudio,
+  onCorrect,
 }: {
-  item: LessonView["items"][number];
-  labels: { title: string; hint: string; check: string; correct: string; wrong: string };
+  item: LessonItem;
+  kind: "choose" | "practice";
+  meanings: Map<string, string>;
+  autoplayAudio: boolean;
+  onCorrect: () => void;
 }) {
-  const [value, setValue] = useState("");
-  const [checked, setChecked] = useState(false);
+  const t = useTranslations("lessons.choice");
+  const [wrong, setWrong] = useState<string[]>([]);
+  const [solved, setSolved] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const practice = item.practice;
-  if (!practice) return null;
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
-  const tokens = item.slovene.split(/\s+/);
-  const blanked = tokens
-    .map((token, index) => (index === practice.position ? "____" : token))
-    .join(" ");
+  const practice = kind === "practice" ? item.practice : null;
+  const options = (practice ? practice.options : item.choices) ?? [];
+  const answer = practice ? practice.answer : item.slovene;
 
-  const outcome = checked ? compareAnswer(value, practice.answer) : null;
+  const pick = (option: string) => {
+    if (solved || wrong.includes(option)) return;
+    if (gradeChoice(option, [answer]).verdict !== "correct") {
+      setWrong((list) => [...list, option]);
+      return;
+    }
+    setSolved(true);
+    // Hearing it again at the moment she finds it is the cheapest repetition
+    // there is — unless she has asked for silence.
+    const source = item.audio[0];
+    if (autoplayAudio && source) {
+      void new Audio(source.src).play().catch(() => undefined);
+    }
+    timer.current = setTimeout(onCorrect, ADVANCE_AFTER_MS);
+  };
+
+  const sentence = practice
+    ? item.slovene
+        .split(/\s+/)
+        .map((token, index) =>
+          index === practice.position ? (solved ? practice.answer : "____") : token,
+        )
+        .join(" ")
+    : null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1 text-center">
-        <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">
-          {labels.title}
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <p className="rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold uppercase tracking-[0.1em] text-accent-soft-foreground">
+          {kind === "choose" ? t("chooseLabel") : t("missingLabel")}
         </p>
         {/* Low stakes, and it says so: nothing here reaches the scheduler. */}
-        <p className="text-xs text-muted-foreground">{labels.hint}</p>
+        <p className="text-sm text-muted-foreground">{t("notCounted")}</p>
       </div>
 
-      <h1 lang="sl" className="slovene text-balance text-center text-2xl leading-snug">{blanked}</h1>
-      <p className="text-center text-muted-foreground">{item.german}</p>
-
-      <Input
-        value={value}
-        onChange={(event) => {
-          setValue(event.target.value);
-          setChecked(false);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") setChecked(true);
-        }}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        className="slovene text-center text-xl"
-        aria-label={labels.title}
-      />
-
-      {practice.hintDe ? (
-        <p className="text-center text-sm text-muted-foreground">{practice.hintDe}</p>
-      ) : null}
-
-      {!checked ? (
-        <Button variant="outline" block onClick={() => setChecked(true)}>
-          {labels.check}
-        </Button>
-      ) : (
-        <div
-          className={cn(
-            "rounded-lg px-4 py-3 text-center",
-            outcome?.verdict === "wrong" ? "bg-secondary" : "bg-accent-soft/50",
-          )}
-        >
-          <p className="text-sm font-medium">
-            {outcome?.verdict === "wrong" ? labels.wrong : labels.correct}
-          </p>
-          {outcome?.verdict === "wrong" ? (
-            <p className="slovene mt-1 text-lg">{practice.answer}</p>
+      {sentence ? (
+        <div className="flex flex-col items-center gap-2 text-center">
+          <h1 lang="sl" className="slovene text-balance text-3xl font-semibold leading-snug">
+            {sentence}
+          </h1>
+          <p className="text-lg text-muted-foreground">{item.german}</p>
+          {practice?.hintDe ? (
+            <p className="rounded-xl bg-card px-3.5 py-2 text-sm text-muted-foreground">
+              {practice.hintDe}
+            </p>
           ) : null}
         </div>
+      ) : (
+        <div className="flex flex-col items-center gap-2 text-center">
+          <p className="text-sm font-bold uppercase tracking-[0.08em] text-muted-foreground">
+            {t("chooseQuestion")}
+          </p>
+          <h1 className="text-balance text-4xl font-bold leading-tight tracking-tight">
+            {item.german}
+          </h1>
+        </div>
       )}
+
+      <div
+        role="group"
+        aria-label={t("options")}
+        className={cn("grid gap-2.5", practice ? "grid-cols-2" : "grid-cols-1")}
+      >
+        {options.map((option) => {
+          const isWrong = wrong.includes(option);
+          const isRight = solved && option === answer;
+          const meaning = isWrong && kind === "choose" ? meanings.get(option) : undefined;
+          return (
+            <button
+              key={option}
+              type="button"
+              onClick={() => pick(option)}
+              aria-disabled={isWrong || solved || undefined}
+              data-choice={isWrong ? "wrong" : isRight ? "right" : undefined}
+              className={cn(
+                "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 px-4 py-2.5 text-center transition-colors",
+                isRight
+                  ? "border-primary bg-primary-soft text-primary"
+                  : isWrong
+                    ? "border-transparent bg-secondary text-muted-foreground"
+                    : "border-border bg-card text-foreground hover:bg-secondary",
+              )}
+            >
+              <span lang="sl" className="slovene flex items-center gap-2 text-xl font-semibold">
+                {isRight ? <Check className="size-5" strokeWidth={3} aria-hidden /> : null}
+                {option}
+              </span>
+              {meaning ? <span className="text-sm">{t("means", { german: meaning })}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Spoken feedback for screen readers; the buttons carry it visually. */}
+      <p aria-live="polite" className="min-h-5 text-center text-sm text-muted-foreground">
+        {solved ? t("right") : wrong.length ? t("tryAnother") : ""}
+      </p>
     </div>
   );
 }

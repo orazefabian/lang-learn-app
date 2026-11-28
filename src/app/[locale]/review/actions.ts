@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { requireUser } from "@/lib/auth";
-import { compareAgainstAny, type AnswerComparison } from "@/lib/answers/compare";
+import { gradeChoice } from "@/lib/answers/choices";
+import { compareAgainstAny, suggestRating, type AnswerComparison } from "@/lib/answers/compare";
 import { logger } from "@/lib/logger";
 import { getCardPrompt, submitReview } from "@/lib/session/service";
 import type { CardRating } from "@/lib/srs/scheduler";
@@ -52,6 +53,8 @@ export async function submitAnswer(input: SubmitAnswerInput): Promise<{ finished
 const checkSchema = z.object({
   cardId: z.string().uuid(),
   answer: z.string().max(500),
+  /** A picked option is graded exactly; a typed answer gets the typo budget. */
+  mode: z.enum(["typed", "choice"]).optional(),
 });
 
 export type CheckAnswerResult = AnswerComparison & { suggestedRating: CardRating };
@@ -67,11 +70,11 @@ export async function checkAnswer(input: z.input<typeof checkSchema>): Promise<C
   const prompt = await getCardPrompt(db, parsed.cardId);
   if (!prompt) throw new Error("card not found");
 
-  const comparison = compareAgainstAny(parsed.answer, prompt.acceptableAnswers);
-  const suggestedRating: CardRating =
-    comparison.verdict === "correct" ? "good" : comparison.verdict === "almost" ? "hard" : "again";
-
-  return { ...comparison, suggestedRating };
+  const comparison =
+    parsed.mode === "choice"
+      ? gradeChoice(parsed.answer, prompt.acceptableAnswers)
+      : compareAgainstAny(parsed.answer, prompt.acceptableAnswers);
+  return { ...comparison, suggestedRating: suggestRating(comparison.verdict) };
 }
 
 const nextCardSchema = z.object({ sessionId: z.string().uuid() });

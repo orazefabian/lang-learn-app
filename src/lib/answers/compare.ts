@@ -200,3 +200,12 @@ export function compareAgainstAny(input: string, targets: string[]): AnswerCompa
 
   return best;
 }
+
+/**
+ * The rating a verdict suggests. Only a suggestion: she taps the rating
+ * herself, and the same mapping runs offline so the suggestion does not change
+ * with the signal.
+ */
+export function suggestRating(verdict: AnswerVerdict): "good" | "hard" | "again" {
+  return verdict === "correct" ? "good" : verdict === "almost" ? "hard" : "again";
+}

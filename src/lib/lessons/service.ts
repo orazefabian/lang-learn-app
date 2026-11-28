@@ -11,6 +11,8 @@ import {
   phrases,
   units,
 } from "@/db/schema";
+import { buildChoices } from "@/lib/answers/choices";
+import { clozeDistractorTiers } from "@/lib/answers/distractors";
 import { getAudioForItem, type PlayableAudio } from "@/lib/audio/resolve";
 import { createCardsForLesson } from "@/lib/srs/cards";
 
@@ -147,8 +149,19 @@ export type LessonItemView = {
   partOfSpeech: string | null;
   gender: string | null;
   audio: PlayableAudio[];
-  /** Cloze practice attached to this phrase, if any. */
-  practice: { position: number; answer: string; hintDe: string | null } | null;
+  /**
+   * The Slovene options for "which one is it?", answer included, or null when
+   * the lesson has nothing to set beside it. Built from the lesson's own items,
+   * so every wrong option is something she has just met or is about to.
+   */
+  choices: string[] | null;
+  /** Cloze practice attached to this phrase, if any — asked as a pick, not typed. */
+  practice: {
+    position: number;
+    answer: string;
+    hintDe: string | null;
+    options: string[];
+  } | null;
 };
 
 export type LessonView = {
@@ -221,8 +234,14 @@ export async function getLesson(
         partOfSpeech: null,
         gender: null,
         audio: await getAudioForItem(db, { phraseId: phrase.id }),
+        choices: null,
         practice: cloze
-          ? { position: cloze.position, answer: cloze.answer, hintDe: cloze.hintDe }
+          ? {
+              position: cloze.position,
+              answer: cloze.answer,
+              hintDe: cloze.hintDe,
+              options: await practiceOptions(db, cloze, phraseRows, phrase.id),
+            }
           : null,
       });
       continue;
@@ -244,10 +263,13 @@ export async function getLesson(
         partOfSpeech: lexeme.partOfSpeech,
         gender: lexeme.gender,
         audio: await getAudioForItem(db, { lexemeId: lexeme.id }),
+        choices: null,
         practice: null,
       });
     }
   }
+
+  withLessonChoices(items);
 
   const noteRows = await db
     .select({
@@ -279,6 +301,47 @@ export async function getLesson(
     cursor: progress?.cursor ?? 0,
     skippedLessons: await findSkippedLessons(db, userId, lesson.id),
   };
+}
+
+/**
+ * Fills in each item's "which one is it?" options from its lesson siblings:
+ * the ones she has already been shown come first, then the ones still ahead,
+ * and words only stand in for phrases when there is nothing else.
+ */
+export function withLessonChoices<T extends Pick<LessonItemView, "id" | "kind" | "slovene" | "choices">>(
+  items: T[],
+): T[] {
+  items.forEach((item, index) => {
+    const sameKind = items.filter((other) => other !== item && other.kind === item.kind);
+    const seen = sameKind.filter((other) => items.indexOf(other) < index);
+    const ahead = sameKind.filter((other) => items.indexOf(other) > index);
+    const otherKind = items.filter((other) => other.kind !== item.kind);
+    item.choices = buildChoices({
+      answer: item.slovene,
+      tiers: [seen, ahead, otherKind].map((tier) => tier.map((other) => other.slovene)),
+      seed: item.id,
+    });
+  });
+  return items;
+}
+
+/**
+ * The options for a lesson's missing-word practice. A practice step with no
+ * options is dropped rather than asked as a typed blank: typing a word met a
+ * minute ago is exactly the too-early step this exercise replaced.
+ */
+async function practiceOptions(
+  db: Db,
+  cloze: typeof clozeItems.$inferSelect,
+  lessonPhrases: { id: string; slovene: string }[],
+  phraseId: string,
+): Promise<string[]> {
+  const tiers = await clozeDistractorTiers(
+    db,
+    cloze,
+    lessonPhrases.filter((row) => row.id !== phraseId).map((row) => row.slovene),
+  );
+  return buildChoices({ answer: cloze.answer, tiers, seed: cloze.id }) ?? [];
 }
 
 /**
