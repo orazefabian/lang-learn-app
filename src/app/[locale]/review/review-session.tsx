@@ -542,7 +542,17 @@ export function ReviewSession({
         ) : null}
       </section>
 
-      <footer className="flex flex-col gap-2.5">
+      {/*
+        Sticky once the answer is revealed: the speaking result card can fill a
+        phone screen, and the rating row (with "that was actually right") is the
+        only way forward, so it must never sit below the fold.
+      */}
+      <footer
+        className={cn(
+          "flex flex-col gap-2.5",
+          revealed && "sticky bottom-0 z-10 -mx-5 bg-background px-5 pb-3 pt-3",
+        )}
+      >
         {!revealed ? (
           isSpeaking ? null : choices ? (
             <>
