@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
-import { hash } from "@node-rs/argon2";
 import { db } from "@/db/client";
+import { hashPassword } from "@/lib/auth/password";
 import { lessonItems, lessons, phrases, units, users } from "@/db/schema";
 import { createCardsForItems } from "@/lib/srs/cards";
 import { normalizeSlovene } from "@/lib/seed/schemas";
@@ -16,7 +16,6 @@ import { normalizeSlovene } from "@/lib/seed/schemas";
  * Refuses to run against a database that looks real, so it cannot be pointed
  * at the actual deployment by mistake.
  */
-const ARGON2 = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 
 const [existingPhrases] = await db
   .select({ count: sql<number>`count(*)::int` })
@@ -48,7 +47,7 @@ const accounts = [
 const ids: Record<string, string> = {};
 
 for (const account of accounts) {
-  const passwordHash = await hash(account.password, ARGON2);
+  const passwordHash = await hashPassword(account.password);
   const [user] = await db
     .insert(users)
     .values({

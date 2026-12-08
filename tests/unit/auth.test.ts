@@ -27,6 +27,28 @@ describe("password hashing", () => {
 
   it("treats a malformed hash as a failed login rather than an error", async () => {
     await expect(verifyPassword("not-a-hash", "anything")).resolves.toBe(false);
+    await expect(verifyPassword("$argon2id$v=19$m=x,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAA", "a")).resolves.toBe(false);
+    await expect(verifyPassword("$argon2id$v=16$m=19456,t=2,p=1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAA", "a")).resolves.toBe(false);
+  });
+
+  it("writes the same PHC layout as before", () => {
+    expect(digest).toMatch(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$[A-Za-z0-9+/]{22}\$[A-Za-z0-9+/]{43}$/);
+  });
+
+  /*
+   * Written by @node-rs/argon2 2.2.0, which hashed every password stored
+   * before the switch to node:crypto. If this fails, existing accounts can no
+   * longer log in.
+   */
+  const NODE_RS_DIGEST =
+    "$argon2id$v=19$m=19456,t=2,p=1$6TsRfvYovtUB5q/+dVphmQ$0M+2Q5FgqXBHVCAKFJOdqzew7PSwwv8TznwBFLRMCAQ";
+
+  it("accepts a hash written by the previous library", async () => {
+    await expect(verifyPassword(NODE_RS_DIGEST, "dober dan, kako si?")).resolves.toBe(true);
+  });
+
+  it("rejects the wrong password against a hash from the previous library", async () => {
+    await expect(verifyPassword(NODE_RS_DIGEST, "dober dan")).resolves.toBe(false);
   });
 });
 

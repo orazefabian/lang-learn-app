@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { hash } from "@node-rs/argon2";
 import { db } from "@/db/client";
+import { hashPassword } from "@/lib/auth/password";
 import {
   cards,
   generationItems,
@@ -57,7 +57,6 @@ const TEACHER_EMAIL = process.env.UX_TEACHER_EMAIL ?? "lehrer@ux.local";
 const LEARNER_PASSWORD = process.env.UX_LEARNER_PASSWORD ?? "ux-harness-learner";
 const TEACHER_PASSWORD = process.env.UX_TEACHER_PASSWORD ?? "ux-harness-teacher";
 
-const ARGON2 = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
 const DAY = 24 * 60 * 60 * 1000;
 const now = Date.now();
 const daysAgo = (days: number) => new Date(now - days * DAY);
@@ -103,7 +102,7 @@ if (lessonCount === 0) {
 /* --------------------------------------------------------------- accounts */
 
 async function ensureAccount(email: string, password: string, role: "learner" | "teacher", displayName: string) {
-  const passwordHash = await hash(password, ARGON2);
+  const passwordHash = await hashPassword(password);
   const [user] = await db
     .insert(users)
     .values({ email, displayName, role, passwordHash })
