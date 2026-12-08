@@ -1,7 +1,5 @@
 # syntax=docker/dockerfile:1
 
-# Debian slim rather than Alpine: @node-rs/argon2 ships a glibc prebuild, and
-# musl would force a source build for no benefit here.
 FROM node:24-bookworm-slim AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
@@ -38,25 +36,16 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/drizzle ./drizzle
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/seed ./seed
-# Two things the standalone tree gets wrong, both about resolution rather than
-# missing files.
-#
 # `postgres` is only linked at the top level for packages the server imports by
 # name, and the one-off seeding script needs it too.
 #
-# argon2's platform binary is copied in by outputFileTracingIncludes but
-# without the symlink that makes it findable: the wrapper requires
-# `@node-rs/argon2-linux-<arch>-gnu` from its own node_modules, and a bare
-# directory in .pnpm is not that. Relinked here from whatever the install
-# produced, so this is correct on x64 and arm64 alike.
+# Passwords are hashed with node:crypto's argon2, not a native addon, so the
+# image runs on any arm64 CPU (Pi 4 included). That needs Node >= 24.7: fail
+# the build here, not at the first login, if the base image ever drifts below.
 RUN set -eu; \
     cd /app/node_modules; \
     ln -sfn "$(ls -d .pnpm/postgres@*/node_modules/postgres | head -n1)" postgres; \
-    wrapper="$(ls -d /app/node_modules/.pnpm/@node-rs+argon2@*/node_modules/@node-rs)"; \
-    for binding in /app/node_modules/.pnpm/@node-rs+argon2-*/node_modules/@node-rs/*; do \
-      ln -sfn "$binding" "$wrapper/$(basename "$binding")"; \
-    done; \
-    node -e "import('@node-rs/argon2').then(m=>m.hash('x')).then(()=>console.log('argon2 binding ok'))"; \
+    node -e "require('node:crypto').argon2Sync('argon2id',{message:'x',nonce:Buffer.alloc(16),memory:19456,passes:2,parallelism:1,tagLength:32});console.log('argon2 ok')"; \
     mkdir -p /media && chown -R nextjs:nodejs /media
 
 USER nextjs

@@ -1,5 +1,4 @@
-import { randomBytes } from "node:crypto";
-import { hash } from "@node-rs/argon2";
+import { argon2, randomBytes } from "node:crypto";
 import postgres from "postgres";
 
 /**
@@ -16,7 +15,26 @@ if (!url) {
   process.exit(1);
 }
 
-const ARGON2_OPTIONS = { memoryCost: 19456, timeCost: 2, parallelism: 1 };
+/**
+ * Same Argon2id hash as src/lib/auth/password.ts — this file runs as plain
+ * JavaScript in the production image and cannot import the TypeScript, so the
+ * parameters and PHC layout are repeated here. Keep the two in step.
+ */
+const ARGON2 = { m: 19456, t: 2, p: 1 };
+const b64 = (buf) => buf.toString("base64").replace(/=+$/, "");
+function hash(password) {
+  const salt = randomBytes(16);
+  return new Promise((resolve, reject) =>
+    argon2(
+      "argon2id",
+      { message: password, nonce: salt, memory: ARGON2.m, passes: ARGON2.t, parallelism: ARGON2.p, tagLength: 32 },
+      (err, key) =>
+        err
+          ? reject(err)
+          : resolve(`$argon2id$v=19$m=${ARGON2.m},t=${ARGON2.t},p=${ARGON2.p}$${b64(salt)}$${b64(key)}`),
+    ),
+  );
+}
 
 /**
  * An empty variable means unset, not "an empty value".
@@ -73,7 +91,7 @@ try {
       continue;
     }
     const password = spec.password ?? randomBytes(12).toString("base64url");
-    const passwordHash = await hash(password, ARGON2_OPTIONS);
+    const passwordHash = await hash(password);
 
     const [user] = await sql`
       insert into users (email, display_name, role, password_hash)

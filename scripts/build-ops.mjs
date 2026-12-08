@@ -39,11 +39,10 @@ await build({
    * dies on `Cannot find package 'drizzle-orm'` the first time it runs in the
    * image — after building, starting and looking entirely healthy.
    *
-   * Only the two that must not be bundled stay external: argon2 loads a
-   * platform .node binary, and pino resolves its transports by path at
-   * runtime. Both are top-level in the standalone tree already.
+   * Only pino stays external: it resolves its transports by path at runtime,
+   * and it is top-level in the standalone tree already.
    */
-  external: ["@node-rs/argon2", "pino"],
+  external: ["pino"],
   alias: { "@": path.resolve("src") },
   logLevel: "warning",
 });
