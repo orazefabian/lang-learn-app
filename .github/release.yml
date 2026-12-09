@@ -1,0 +1,11 @@
+# Sections for the notes `gh release create --generate-notes` writes.
+changelog:
+  exclude:
+    labels: ["release: skip"]
+  categories:
+    - title: Breaking
+      labels: ["release: major"]
+    - title: New
+      labels: ["release: minor"]
+    - title: Fixes and polish
+      labels: ["*"]

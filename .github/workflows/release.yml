@@ -1,6 +1,7 @@
 # Builds and publishes the three images this app deploys as.
 #
-# Tag a release and the cluster gets new images to point at:
+# Normally called by auto-release.yml after a merge to main. Pushing a tag by
+# hand (or creating a release in the GitHub UI) still works:
 #
 #   git tag v0.2.0 && git push origin v0.2.0
 #
@@ -16,6 +17,16 @@ on:
       version:
         description: "Version tag to publish (e.g. 0.2.0)"
         required: true
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to publish, without the v"
+        required: true
+        type: string
+      ref:
+        description: "Commit or tag to build"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -46,11 +57,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Empty for a tag push or a manual run, which build what triggered them.
+          ref: ${{ inputs.ref }}
 
       - name: Work out the version
         id: version
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ -n "${{ inputs.version }}" ]; then
             version="${{ inputs.version }}"
           else
             version="${GITHUB_REF_NAME#v}"
