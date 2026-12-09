@@ -184,8 +184,8 @@ export function SpeakingCard({
       ) : null}
 
       {result ? (
-        <div className="flex flex-col gap-4 rounded-3xl bg-card p-5">
-          <p lang="sl" className="slovene text-center text-4xl font-semibold leading-tight">
+        <div className="flex flex-col gap-3 rounded-3xl bg-card p-4">
+          <p lang="sl" className="slovene text-center text-3xl font-semibold leading-tight">
             {slovene}
           </p>
 
