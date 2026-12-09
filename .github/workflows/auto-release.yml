@@ -58,6 +58,10 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          # setup-node v5 turns on the pnpm cache by itself when package.json
+          # names a packageManager, and then fails because this job never
+          # installs pnpm: it only runs one script under Node's type stripping.
+          package-manager-cache: false
 
       - name: Collect the changes since the last release
         id: changes
