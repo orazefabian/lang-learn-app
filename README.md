@@ -132,13 +132,37 @@ in that cluster's own repo under `apps/dober-dan/` — namespace `halo`,
 Longhorn volumes, the existing ingress-nginx and wildcard certificate. The
 `k8s/` directory here is the portable version for anyone else.
 
-Updating is a tag:
+Updating is a merge. When `ci` passes on a push to `main`,
+`.github/workflows/auto-release.yml` looks at every pull request merged since
+the last `v*` tag and takes the largest of their labels:
+
+| Label            | Effect                                     |
+| ---------------- | ------------------------------------------ |
+| `release: major` | 0.5.1 → 1.0.0 — breaks a deployment or her data |
+| `release: minor` | 0.5.1 → 0.6.0 — something new she can do   |
+| `release: patch` | 0.5.1 → 0.5.2 — a fix, polish              |
+| `release: skip`  | no release (docs, CI, tests only)          |
+
+No label counts as a patch, and so does a commit pushed straight to `main`:
+forgetting the label should still ship the fix. A release is skipped only when
+*every* change since the last tag says `release: skip`. Labels rather than
+Conventional Commit prefixes because the history is written as plain
+sentences, and a label can be corrected after review without rewriting
+anything. The arithmetic is `scripts/release/next-version.ts`, unit-tested.
+
+The workflow tags the commit `ci` checked, writes a GitHub release with notes
+grouped by those labels (`.github/release.yml`), and calls
+`.github/workflows/release.yml` to build the images. It calls it rather than
+relying on the tag, because a tag created with `GITHUB_TOKEN` triggers no other
+workflow. A red `ci` is not released; the next green run picks its changes up.
+To release by hand, run *auto-release* from the Actions tab (optionally forcing
+patch/minor/major), or push a tag as before:
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
-`.github/workflows/release.yml` builds and pushes three arm64 images to GHCR —
+`release.yml` builds and pushes three arm64 images to GHCR —
 `app`, `piper`, `whisper` — and Renovate opens the PR that bumps the tags in
 the cluster repo. Migrations run at boot and are idempotent, so a version bump
 is only ever an image tag; there is no separate migration step.

@@ -1,0 +1,128 @@
+# Cuts a release whenever main gets something new and `ci` passed on it.
+#
+# The size of the release comes from the pull requests merged since the last
+# `v*` tag: each carries one of `release: major`, `release: minor`,
+# `release: patch` or `release: skip`, and the largest wins. Unlabelled pull
+# requests and commits pushed straight to main count as a patch
+# (scripts/release/next-version.ts). Then it tags, writes the GitHub release
+# with generated notes, and builds the images through release.yml.
+#
+# The images are built by calling release.yml directly, not by the new tag:
+# a tag pushed with GITHUB_TOKEN deliberately triggers no other workflow, so
+# relying on `on: push: tags` here would publish a release with no images.
+name: auto-release
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  # Release now, from main as it stands — e.g. after a run was skipped, or to
+  # force a size the labels did not say.
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Size of the release"
+        type: choice
+        options: [labels, patch, minor, major]
+        default: labels
+
+# One release at a time, in order: two quick merges must not both claim the
+# same next version.
+concurrency:
+  group: auto-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    # A red `ci` on main is not released; the next green run picks its
+    # changes up, because the range always starts at the last tag.
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # workflow_run's own github.sha is main's tip when this starts, which may
+      # be newer than what `ci` actually checked. Release what was checked.
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Collect the changes since the last release
+        id: changes
+        run: |
+          last=$(git tag --merged "$SHA" --list 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n1 || true)
+          last=${last:-v0.0.0}
+          echo "last=$last" >> "$GITHUB_OUTPUT"
+
+          range="$SHA"
+          [ "$last" != "v0.0.0" ] && range="$last..$SHA"
+          commits=$(git rev-list "$range")
+          if [ -z "$commits" ]; then
+            echo "Nothing on $SHA since $last."
+            echo '[]' > changes.json
+            exit 0
+          fi
+
+          # One entry per pull request (squash, merge or rebase alike), plus one
+          # unlabelled entry per commit that came from no pull request.
+          : > prs.jsonl
+          for commit in $commits; do
+            prs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit/pulls" \
+              --jq '[.[] | select(.merged_at != null and .base.ref == "main")]')
+            if [ "$(echo "$prs" | jq length)" = "0" ]; then
+              echo "{\"key\":\"$commit\",\"labels\":[]}" >> prs.jsonl
+            else
+              echo "$prs" | jq -c '.[] | {key: (.number | tostring), labels: [.labels[].name]}' >> prs.jsonl
+            fi
+          done
+          jq -s 'unique_by(.key) | map(.labels)' prs.jsonl > changes.json
+          jq -r -s 'unique_by(.key)[] | "\(.key): \(.labels | join(", "))"' prs.jsonl
+
+      - name: Work out the next version
+        id: next
+        run: |
+          override="${{ inputs.bump }}"
+          [ "$override" = "labels" ] && override=""
+          last="${{ steps.changes.outputs.last }}"
+          if [ -z "$override" ] && [ "$(jq length changes.json)" = "0" ]; then
+            echo "Already released."
+            exit 0
+          fi
+          version=$(node scripts/release/next-version.ts "$last" $override < changes.json)
+          if [ -z "$version" ]; then
+            echo "Every change since $last is labelled 'release: skip'."
+            exit 0
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "### $last → v$version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tag and publish the release
+        if: steps.next.outputs.version != ''
+        run: |
+          gh release create "v${{ steps.next.outputs.version }}" \
+            --target "$SHA" \
+            --title "v${{ steps.next.outputs.version }}" \
+            --generate-notes
+
+  images:
+    needs: version
+    if: needs.version.outputs.version != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/release.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      ref: v${{ needs.version.outputs.version }}

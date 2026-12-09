@@ -18,6 +18,7 @@ that shows the change. Not a UI change: delete this section.
 
 ### Checklist
 
+- [ ] Labelled `release: major` / `minor` / `patch` / `skip` (no label ships as a patch)
 - [ ] `pnpm check` passes; `pnpm test:integration` too if `src/lib`, `src/db` or `drizzle/` changed
 - [ ] New behaviour has a test; README section updated if behaviour changed
 - [ ] Copy in both `messages/de.json` and `messages/en.json`, no hardcoded strings
