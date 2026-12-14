@@ -550,7 +550,10 @@ export function ReviewSession({
       <footer
         className={cn(
           "flex flex-col gap-2.5",
-          revealed && "sticky bottom-0 z-10 -mx-5 bg-background px-5 pb-3 pt-3",
+          revealed &&
+            // The fade is the only hint that the card continues under the pinned row:
+            // without it a tall result card looks cropped rather than scrollable.
+            "sticky bottom-0 z-10 -mx-5 bg-background px-5 pb-3 pt-3 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-b before:from-transparent before:to-background",
         )}
       >
         {!revealed ? (
