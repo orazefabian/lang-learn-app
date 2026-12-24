@@ -44,6 +44,7 @@
     "canSayCount": "{count, plural, =0 {Noch nichts — das kommt} =1 {Ein Satz} other {# Sätze}}",
     "canSayEmpty": "Hier sammelt sich, was du sicher sagen kannst.",
     "canSayAll": "Alle {count}",
+    "answeredBack": "Zurück zu Heute",
     "answeredTitle": "Antworten für dich",
     "answeredEmpty": "Noch keine Antworten — sobald er etwas beantwortet, taucht es hier auf.",
     "answeredCount": "{count, plural, =1 {Eine Frage wurde beantwortet} other {# Fragen wurden beantwortet}}",

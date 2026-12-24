@@ -73,3 +73,16 @@ describe("message catalogs", () => {
     expect(argumentsOf("{count, plural, =1 {Sache} other {Sachen}}")).toEqual(["count"]);
   });
 });
+
+describe("answers page", () => {
+  it("links back with a label that needs no arguments", async () => {
+    const { readFileSync } = await import("node:fs");
+    const source = readFileSync("src/app/[locale]/(shell)/answers/page.tsx", "utf8");
+    expect(source).not.toMatch(/t\("canSayAll"\)/);
+    for (const file of ["de", "en"]) {
+      const catalog = JSON.parse(readFileSync(`messages/${file}.json`, "utf8"));
+      expect(catalog.home.answeredBack).toBeTruthy();
+      expect(catalog.home.answeredBack).not.toMatch(/[{}]/);
+    }
+  });
+});
