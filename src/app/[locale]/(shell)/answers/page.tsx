@@ -78,7 +78,7 @@ export default async function AnswersPage({
       )}
 
       <Button asChild variant="ghost">
-        <Link href="/">{t("canSayAll")}</Link>
+        <Link href="/">{t("answeredBack")}</Link>
       </Button>
     </main>
   );
