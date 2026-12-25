@@ -8,6 +8,7 @@ import { SimpleMarkdown } from "@/components/simple-markdown";
 import { Button } from "@/components/ui/button";
 import { Link, useRouter } from "@/i18n/navigation";
 import { gradeChoice } from "@/lib/answers/choices";
+import { keyIntent, startPosition } from "@/lib/lessons/player-position";
 import type { LessonView } from "@/lib/lessons/service";
 import { cn } from "@/lib/utils";
 import { beginLesson, finishLesson, saveLessonCursor } from "./actions";
@@ -56,7 +57,9 @@ export function LessonPlayer({
   }, [lesson.items]);
 
   const [acknowledgedSkip, setAcknowledgedSkip] = useState(lesson.skippedLessons.length === 0);
-  const [position, setPosition] = useState(() => Math.min(lesson.cursor, steps.length - 1));
+  const [position, setPosition] = useState(() =>
+    startPosition(lesson.cursor, steps.length, lesson.status === "completed"),
+  );
   const [cardsCreated, setCardsCreated] = useState<number | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -98,12 +101,13 @@ export function LessonPlayer({
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.target instanceof HTMLInputElement) return;
-      if (event.key === "ArrowRight") go(position + 1);
-      if (event.key === "ArrowLeft") go(position - 1);
+      const intent = keyIntent(event.key, { position, stepCount: steps.length, pending });
+      if (intent === "forward") forward();
+      if (intent === "back") go(position - 1);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [go, position]);
+  }, [forward, go, pending, position, steps.length]);
 
   /*
    * Skipping ahead is allowed — the brief is explicit that lessons are ordered
