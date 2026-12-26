@@ -116,7 +116,7 @@ export function QuickCapture({ assistAvailable = false }: { assistAvailable?: bo
       setSpeaker("");
       setDismissed(false);
     }
-  }, [state.status]);
+  }, [state]);
 
   async function attachVoice(result: RecordingResult) {
     if (!state.saved) return;

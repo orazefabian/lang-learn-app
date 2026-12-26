@@ -22,6 +22,19 @@ test("he captures a phrase with only the Slovene filled in", async ({ page }) =>
   await expect(page.getByText(/keine Sonderbehandlung/i)).toBeVisible();
 });
 
+test("every capture in a row is confirmed, not just the first", async ({ page }) => {
+  await login(page, TEACHER);
+  await page.goto("/teacher");
+
+  for (const n of [1, 2, 3]) {
+    const phrase = `Hvala lepa ${n}, ${Date.now()}`;
+    await page.getByLabel("Slowenisch").fill(phrase);
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await expect(page.getByText(`Gespeichert: ${phrase}`)).toBeVisible();
+    await page.getByRole("button", { name: "Noch eins" }).click();
+  }
+});
+
 test("the captured phrase is findable in the content browser", async ({ page }) => {
   await login(page, TEACHER);
   await page.goto("/teacher/content");
