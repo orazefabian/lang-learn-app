@@ -144,3 +144,23 @@ describe("diff for showing what differed", () => {
     expect(reconstructed).toBe(actual);
   });
 });
+
+describe("German articles", () => {
+  it("strips a leading article but never leaves an empty answer", async () => {
+    const { stripGermanArticle } = await import("@/lib/answers/compare");
+    expect(stripGermanArticle("der Bruder")).toBe("Bruder");
+    expect(stripGermanArticle("Die Mutter")).toBe("Mutter");
+    expect(stripGermanArticle("der")).toBe("der");
+  });
+
+  it("accepts a gloss with or without its article, but not the article alone", async () => {
+    const { withArticleVariants, compareAgainstAny } = await import("@/lib/answers/compare");
+    const targets = withArticleVariants(["der Bruder"]);
+    expect(compareAgainstAny("Bruder", targets).verdict).toBe("correct");
+    expect(compareAgainstAny("der Bruder", targets).verdict).toBe("correct");
+    expect(compareAgainstAny("Der Bruder", targets).verdict).toBe("correct");
+    expect(compareAgainstAny("der", targets).verdict).toBe("wrong");
+    expect(compareAgainstAny("Vater", targets).verdict).toBe("wrong");
+    expect(withArticleVariants(["die Mama", "die Mutter"])).toContain("Mutter");
+  });
+});

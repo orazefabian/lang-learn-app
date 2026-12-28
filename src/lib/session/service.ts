@@ -10,6 +10,7 @@ import {
   userSettings,
 } from "@/db/schema";
 import { buildChoices, offersChoices } from "@/lib/answers/choices";
+import { withArticleVariants } from "@/lib/answers/compare";
 import {
   clozeDistractorTiers,
   itemDistractorTiers,
@@ -408,7 +409,10 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
       exerciseType,
       prompt,
       answer,
-      acceptableAnswers: [answer],
+      acceptableAnswers:
+        exerciseType === "production" || exerciseType === "dictation"
+          ? [answer]
+          : withArticleVariants([answer]),
       audio,
       answers,
       slovene: phrase.slovene,
@@ -442,7 +446,7 @@ export async function getCardPrompt(db: Db, cardId: string): Promise<CardPrompt 
     const acceptableAnswers =
       exerciseType === "production" || exerciseType === "dictation"
         ? [lexeme.slovene]
-        : [german, ...lexeme.german];
+        : withArticleVariants([german, ...lexeme.german]);
     const choices = asChoice
       ? buildChoices({
           answer,

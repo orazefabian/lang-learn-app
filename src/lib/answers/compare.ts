@@ -177,6 +177,30 @@ export function diffStrings(target: string, actual: string): DiffSegment[] {
   return segments;
 }
 
+const GERMAN_ARTICLE = /^(der|die|das|ein|eine)\s+(?=\S)/i;
+
+/**
+ * Drops a leading German article ("der Bruder" → "Bruder"). Slovene has no
+ * articles, so this card asks about the word, not its gender; an article alone
+ * is left untouched and so never becomes an empty answer.
+ */
+export function stripGermanArticle(value: string): string {
+  return value.trim().replace(GERMAN_ARTICLE, "");
+}
+
+/**
+ * The glosses plus their article-less forms. Only for answers written in
+ * German: Slovene answers must be compared exactly as before.
+ */
+export function withArticleVariants(glosses: string[]): string[] {
+  const out = [...glosses];
+  for (const gloss of glosses) {
+    const bare = stripGermanArticle(gloss);
+    if (bare && bare !== gloss.trim() && !out.includes(bare)) out.push(bare);
+  }
+  return out;
+}
+
 /**
  * Compares against several acceptable answers and reports the best match.
  *
