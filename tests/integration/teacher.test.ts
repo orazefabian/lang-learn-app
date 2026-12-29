@@ -200,6 +200,19 @@ describe("editing", () => {
     expect(detail?.contextNote).toBeNull();
   });
 
+  it("saves, keeps and clears a context note on a single word", async () => {
+    const [word] = (await content.searchContent(db, { kind: "lexeme" })).slice(0, 1);
+    const kind = word!.kind;
+    await content.updateContentItem(db, kind, word!.id, { contextNote: "Nur im Alltag." });
+    expect((await content.getContentItem(db, kind, word!.id))?.contextNote).toBe("Nur im Alltag.");
+
+    await content.updateContentItem(db, kind, word!.id, { difficulty: 2 });
+    expect((await content.getContentItem(db, kind, word!.id))?.contextNote).toBe("Nur im Alltag.");
+
+    await content.updateContentItem(db, kind, word!.id, { contextNote: null });
+    expect((await content.getContentItem(db, kind, word!.id))?.contextNote).toBeNull();
+  });
+
   /** Archiving hides an item; it never destroys her history. */
   it("suspends the cards when an item is archived, and restores them after", async () => {
     const rows = await content.searchContent(db, { search: "Pridi jest" });

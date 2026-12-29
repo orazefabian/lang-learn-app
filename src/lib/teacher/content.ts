@@ -341,7 +341,14 @@ export async function updateContentItem(
       ...(edit.german !== undefined
         ? { german: edit.german.split(",").map((part) => part.trim()).filter(Boolean) }
         : {}),
-      ...(edit.notes !== undefined ? { notes: edit.notes } : {}),
+      // A word has one note column; the learner's card shows it as the context
+      // note. The editor and the digest only send `contextNote`, so it must land
+      // here too, or the teacher is told "Gespeichert." while nothing is stored.
+      ...(edit.notes !== undefined
+        ? { notes: edit.notes }
+        : edit.contextNote !== undefined
+          ? { notes: edit.contextNote }
+          : {}),
       ...(edit.register ? { register: edit.register } : {}),
       ...(edit.regionLabel !== undefined ? { regionLabel: edit.regionLabel } : {}),
       ...(edit.tags ? { tags: edit.tags } : {}),
