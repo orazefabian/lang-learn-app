@@ -326,6 +326,7 @@ export async function updateContentItem(
       })
       .where(eq(phrases.id, id));
 
+    await syncSuspension(db, "phrase", id, existing.status, edit.status, now);
     return { textChanged: slovene !== existing.slovene };
   }
 
@@ -351,7 +352,34 @@ export async function updateContentItem(
     })
     .where(eq(lexemes.id, id));
 
+  await syncSuspension(db, "lexeme", id, existing.status, edit.status, now);
   return { textChanged: slovene !== existing.slovene };
+}
+
+/**
+ * The status field and the "Archivieren" button must do the same thing to her
+ * cards: the session query only looks at `cards.suspended`, never at the item's
+ * status, so a status change alone would leave an archived item in her sessions
+ * (or an un-archived one silently out of them).
+ */
+async function syncSuspension(
+  db: Db,
+  kind: ContentKind,
+  id: string,
+  before: ContentStatus,
+  after: ContentStatus | undefined,
+  now: Date,
+): Promise<void> {
+  if (!after || after === before) return;
+  let suspended: boolean;
+  if (after === "archived") suspended = true;
+  else if (before === "archived") suspended = false;
+  else return;
+
+  await db
+    .update(cards)
+    .set({ suspended, updatedAt: now })
+    .where(kind === "phrase" ? eq(cards.phraseId, id) : eq(cards.lexemeId, id));
 }
 
 /**

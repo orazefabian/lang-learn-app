@@ -224,6 +224,30 @@ describe("editing", () => {
     // The review history is untouched either way.
     expect(cards.length).toBeGreaterThan(0);
   });
+
+  it("suspends and restores the cards when the status field archives and re-activates", async () => {
+    const rows = await content.searchContent(db, { search: "Boš še" });
+    const target = rows[0]!;
+    const suspendedFlags = async () =>
+      (
+        await db
+          .select()
+          .from(schema.cards)
+          .where(drizzle.eq(schema.cards.phraseId, target.id))
+      ).map((card) => card.suspended);
+
+    await content.updateContentItem(db, target.kind, target.id, { status: "archived" });
+    const archived = await suspendedFlags();
+    expect(archived.length).toBeGreaterThan(0);
+    expect(archived.every(Boolean)).toBe(true);
+
+    // Saving something else leaves the suspension as it was.
+    await content.updateContentItem(db, target.kind, target.id, { difficulty: 2 });
+    expect((await suspendedFlags()).every(Boolean)).toBe(true);
+
+    await content.updateContentItem(db, target.kind, target.id, { status: "active" });
+    expect((await suspendedFlags()).every((flag) => !flag)).toBe(true);
+  });
 });
 
 describe("human recordings", () => {
