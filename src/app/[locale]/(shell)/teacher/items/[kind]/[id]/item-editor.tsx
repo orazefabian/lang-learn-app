@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Link, useRouter } from "@/i18n/navigation";
+import { isSupportedAudioType, normalizeAudioMimeType } from "@/lib/audio/mime";
 import { mediaUrl } from "@/lib/audio/resolve";
 import type { ContentDetail } from "@/lib/teacher/content";
 import { cn } from "@/lib/utils";
@@ -294,7 +295,11 @@ export function ItemEditor({ item }: { item: ContentDetail }) {
             className="sr-only"
             onChange={(event) => {
               const file = event.target.files?.[0];
-              if (file) attach(file, file.type || "audio/mpeg");
+              if (file && !isSupportedAudioType(file.type || "audio/mpeg")) {
+                setError(t("unsupportedFormat"));
+              } else if (file) {
+                attach(file, normalizeAudioMimeType(file.type || "audio/mpeg"));
+              }
               event.target.value = "";
             }}
           />
