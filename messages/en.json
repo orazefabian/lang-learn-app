@@ -331,6 +331,7 @@
       "noRecordings": "No real voice yet. Her cards play the computer voice.",
       "recordingSaved": "Voice saved.",
       "uploadFailed": "The recording could not be saved.",
+      "unsupportedFormat": "This format is not supported. Please choose an m4a, mp3, wav, ogg or webm file.",
       "notFound": "There is no such entry.",
       "back": "Back to content"
     },

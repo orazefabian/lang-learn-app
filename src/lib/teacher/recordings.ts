@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, count, eq, notExists, sql } from "drizzle-orm";
 import type { Db } from "@/db/client";
 import { lexemes, mediaAssets, phrases } from "@/db/schema";
+import { isSupportedAudioType, normalizeAudioMimeType } from "@/lib/audio/mime";
 import { deleteMedia, extensionFor, recordingPath, writeMedia } from "@/lib/audio/storage";
 
 /**
@@ -24,15 +25,14 @@ export type AddRecordingInput = {
   createdBy: string;
 };
 
-const ALLOWED = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
 const MAX_BYTES = 25 * 1024 * 1024;
 
 export async function addHumanRecording(
   db: Db,
   input: AddRecordingInput,
 ): Promise<{ id: string; path: string }> {
-  const mimeType = input.mimeType.split(";")[0]?.trim() ?? "audio/webm";
-  if (!ALLOWED.includes(mimeType)) throw new Error(`unsupported audio type ${mimeType}`);
+  const mimeType = normalizeAudioMimeType(input.mimeType);
+  if (!isSupportedAudioType(mimeType)) throw new Error(`unsupported audio type ${mimeType}`);
   if (!input.audio.length) throw new Error("the recording was empty");
   if (input.audio.length > MAX_BYTES) throw new Error("the recording is too large");
 

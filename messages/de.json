@@ -331,6 +331,7 @@
       "noRecordings": "Noch keine echte Stimme. Ihre Karten spielen die Computerstimme.",
       "recordingSaved": "Stimme gespeichert.",
       "uploadFailed": "Die Aufnahme konnte nicht gespeichert werden.",
+      "unsupportedFormat": "Dieses Format wird nicht unterstützt. Bitte eine Datei als m4a, mp3, wav, ogg oder webm wählen.",
       "notFound": "Diesen Eintrag gibt es nicht.",
       "back": "Zurück zu den Inhalten"
     },

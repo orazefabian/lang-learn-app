@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db/client";
 import { requireTeacher } from "@/lib/auth";
+import { isSupportedAudioType, normalizeAudioMimeType } from "@/lib/audio/mime";
 import { ensureTtsAudio } from "@/lib/audio/pipeline";
 import { logger } from "@/lib/logger";
 import { captureItem } from "@/lib/teacher/capture";
@@ -168,8 +169,6 @@ export async function archiveContentItem(
   return { ok: true };
 }
 
-const ALLOWED_AUDIO = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav"];
-
 /** Attaches a recorded or uploaded voice to an item. */
 export async function uploadRecording(formData: FormData): Promise<{ ok: true }> {
   const teacher = await requireTeacher();
@@ -181,8 +180,8 @@ export async function uploadRecording(formData: FormData): Promise<{ ok: true }>
   const file = formData.get("audio");
   if (!(file instanceof File)) throw new Error("no audio was uploaded");
 
-  const mimeType = (file.type || "audio/webm").split(";")[0]?.trim() ?? "audio/webm";
-  if (!ALLOWED_AUDIO.includes(mimeType)) throw new Error(`unsupported audio type ${mimeType}`);
+  const mimeType = normalizeAudioMimeType(file.type);
+  if (!isSupportedAudioType(mimeType)) throw new Error(`unsupported audio type ${mimeType}`);
 
   await addHumanRecording(db, {
     kind,
@@ -254,8 +253,8 @@ export async function answerInboxQuestion(formData: FormData): Promise<{ ok: tru
   const hasAudio = file instanceof File && file.size > 0;
 
   if (hasAudio) {
-    const mimeType = (file.type || "audio/webm").split(";")[0]?.trim() ?? "audio/webm";
-    if (!ALLOWED_AUDIO.includes(mimeType)) throw new Error(`unsupported audio type ${mimeType}`);
+    const mimeType = normalizeAudioMimeType(file.type);
+    if (!isSupportedAudioType(mimeType)) throw new Error(`unsupported audio type ${mimeType}`);
   }
 
   const { answerQuestion } = await import("@/lib/questions/service");
@@ -268,7 +267,7 @@ export async function answerInboxQuestion(formData: FormData): Promise<{ ok: tru
       ? {
           audio: {
             data: Buffer.from(await (file as File).arrayBuffer()),
-            mimeType: ((file as File).type || "audio/webm").split(";")[0] as string,
+            mimeType: normalizeAudioMimeType((file as File).type),
             durationMs: Number(formData.get("durationMs")) || undefined,
           },
         }

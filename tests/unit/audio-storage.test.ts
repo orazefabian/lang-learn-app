@@ -117,3 +117,15 @@ describe("reading and writing", () => {
     await expect(storage.deleteMedia("tts/zz/never-existed.opus")).resolves.toBeUndefined();
   });
 });
+
+describe("audio type aliases", () => {
+  it("maps iPhone voice-memo and wav aliases to stored types", async () => {
+    const { normalizeAudioMimeType, isSupportedAudioType } = await import("@/lib/audio/mime");
+    expect(normalizeAudioMimeType("audio/x-m4a")).toBe("audio/mp4");
+    expect(normalizeAudioMimeType("audio/x-wav")).toBe("audio/wav");
+    expect(normalizeAudioMimeType("audio/webm;codecs=opus")).toBe("audio/webm");
+    expect(isSupportedAudioType("audio/x-m4a")).toBe(true);
+    expect(isSupportedAudioType("audio/flac")).toBe(false);
+    expect(storage.extensionFor(normalizeAudioMimeType("audio/x-m4a"))).toBe("m4a");
+  });
+});
