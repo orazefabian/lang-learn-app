@@ -209,7 +209,7 @@
     "finish": "Lektion abschließen",
     "finished": {
       "title": "Fertig.",
-      "body": "{count, plural, =1 {Eine Sache ist} other {# Sachen sind}} jetzt in deinen Wiederholungen.",
+      "body": "{count, plural, =0 {Diese Lektion ist fertig — ihre Sätze sind schon in deinen Wiederholungen.} =1 {Eine Sache ist jetzt in deinen Wiederholungen.} other {# Sachen sind jetzt in deinen Wiederholungen.}}",
       "review": "Gleich wiederholen",
       "next": "Nächste Lektion",
       "home": "Zur Startseite"
