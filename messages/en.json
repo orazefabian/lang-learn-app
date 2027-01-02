@@ -209,7 +209,7 @@
     "finish": "Finish lesson",
     "finished": {
       "title": "Done.",
-      "body": "{count, plural, =1 {One item is} other {# items are}} now in your reviews.",
+      "body": "{count, plural, =0 {This lesson is done — its phrases are already in your reviews.} =1 {One item is now in your reviews.} other {# items are now in your reviews.}}",
       "review": "Review now",
       "next": "Next lesson",
       "home": "Back home"
